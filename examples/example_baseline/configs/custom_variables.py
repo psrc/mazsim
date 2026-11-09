@@ -68,36 +68,36 @@ def cars_per_adult(households):
 # Custom housing unit variables
 #----------------------------------------------------------------------------------------
 
-@orca.column("housing_units", "built_after_2010", cache=True, cache_scope="step")
+@orca.column("housing_units", "built_after_2010", cache=True, cache_scope="iteration")
 def built_after_2010(housing_units):
     return (housing_units.year_built >= 2010).astype("int8")
 
-@orca.column("housing_units", "built_prev_10_years", cache=True, cache_scope="step")
+@orca.column("housing_units", "built_prev_10_years", cache=True, cache_scope="iteration")
 def built_prev_10_years(housing_units):
     year = orca.get_injectable("year")
     return (housing_units.year_built >= year - 10).astype("int8")
 
-@orca.column("housing_units", "sf", cache=True, cache_scope="step")
+@orca.column("housing_units", "sf", cache=True, cache_scope="iteration")
 def sf(housing_units):
     return housing_units.unit_type_id.isin([1])
 
-@orca.column("housing_units", "middle", cache=True, cache_scope="step")
+@orca.column("housing_units", "middle", cache=True, cache_scope="iteration")
 def middle(housing_units):
     return housing_units.unit_type_id.isin([2])
 
-@orca.column("housing_units", "mf", cache=True, cache_scope="step")
+@orca.column("housing_units", "mf", cache=True, cache_scope="iteration")
 def mf(housing_units):
     return housing_units.unit_type_id.isin([3])
 
-@orca.column("housing_units", "sf_built_prev_10_years", cache=True, cache_scope="step")
+@orca.column("housing_units", "sf_built_prev_10_years", cache=True, cache_scope="iteration")
 def sf_built_prev_10_years(housing_units):
     return (sf(housing_units) & built_prev_10_years(housing_units)).astype("int8")
 
-@orca.column("housing_units", "middle_built_prev_10_years", cache=True, cache_scope="step")
+@orca.column("housing_units", "middle_built_prev_10_years", cache=True, cache_scope="iteration")
 def middle_built_prev_10_years(housing_units):
     return (middle(housing_units) & built_prev_10_years(housing_units)).astype("int8")
 
-@orca.column("housing_units", "mf_built_prev_10_years", cache=True, cache_scope="step")
+@orca.column("housing_units", "mf_built_prev_10_years", cache=True, cache_scope="iteration")
 def mf_built_prev_10_years(housing_units):
     return (mf(housing_units) & built_prev_10_years(housing_units)).astype("int8")
 

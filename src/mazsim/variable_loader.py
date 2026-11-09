@@ -277,7 +277,11 @@ def register_pandana_access_variable(
             # signed log: aggregates of signable quantities (e.g. sum_income) can fall
             # below -1, where plain log1p yields NaN and corrupts the design matrix
             results = np.sign(results) * np.log1p(np.abs(results))
-        return misc.reindex(results, df[node_column])
+        # ave/sum aggregates are NaN where a node has no POIs in range (0/0), and reindex
+        # yields NaN for any block whose node_id is absent from the result; treat both as
+        # zero accessibility so the column never reaches a model empty (consistent with
+        # the aggregation/disaggregation generators, which also fillna(0)).
+        return misc.reindex(results, df[node_column]).fillna(0)
 
     return column_func
 
@@ -356,7 +360,13 @@ def register_ln_variable(table_name: str, column_to_ln: str):
 
 
 def standardize(series: pd.Series) -> pd.Series:
-    return (series - series.mean()) / series.std()
+    # A constant (or all-missing) column has std == 0 or NaN, which would make every
+    # z-score NaN (0/0) and surface as an all-missing explanatory column downstream;
+    # such a column carries no information, so standardize it to all zeros instead.
+    std = series.std()
+    if not std or pd.isna(std):
+        return pd.Series(0.0, index=series.index)
+    return (series - series.mean()) / std
 
 
 def register_standardized_variable(table_name: str, column_to_s: str):
