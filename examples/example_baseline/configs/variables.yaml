@@ -1,4 +1,4 @@
-# Configuration for orca variable registration (the "register_variables" step in variables.py).
+# Configuration for computed variable registration (the "register_variables" step in variables.py).
 
 # The finest geography; every other geography nests within it and variables land on it.
 base_geography: {table: blocks, id: maz_id}
@@ -31,7 +31,8 @@ variables_to_aggregate:
   jobs: [aggr_sector_id]
   housing_units: [year_built, built_after_2010, unit_type_id, sf, middle, mf, sf_built_prev_10_years, 
                   middle_built_prev_10_years, mf_built_prev_10_years]
-  blocks: [x, y, acres, res_rent, res_value, obs_households, obs_jobs, obs_housing_units]
+  blocks: [x, y, acres, res_rent, res_value, obs_households, obs_jobs, obs_housing_units,
+           housing_unit_capacity, job_capacity]
 
 sum_vars: [persons, cars, income, workers, children, recent_mover, acres, housing_unit_capacity,
            job_capacity, built_after_2010, obs_households, obs_jobs, obs_housing_units,

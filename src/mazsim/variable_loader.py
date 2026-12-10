@@ -1,4 +1,4 @@
-"""Register derived orca variables: geography ids, aggregations, ratios, disaggregations, skims, and pandana access."""
+"""Register computed variables: geography ids, aggregations, ratios, disaggregations, skims, and pandana access."""
 
 import importlib.util
 import sys
@@ -6,12 +6,11 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-import orca
 import pandas as pd
 from urbansim.utils import misc
 from mazsim.util import generators
 
-from mazsim import geography
+from mazsim import geography, sim
 from mazsim.config import load_yaml
 
 
@@ -69,9 +68,9 @@ def register_derived_variables(config: dict[str, Any]) -> None:
 
 
 def register_custom_variables(project_dir: Path) -> None:
-    """Import the project's custom variable modules, named by settings.yaml, so their orca columns register."""
-    filenames = orca.get_injectable("custom_variables_files")
-    custom_variables_dir = orca.get_injectable("custom_variables_dir")
+    """Import the project's custom variable modules, named by settings.yaml, so their columns register."""
+    filenames = sim.get_injectable("custom_variables_files")
+    custom_variables_dir = sim.get_injectable("custom_variables_dir")
     directory = Path(project_dir) / custom_variables_dir
 
     for filename in filenames:
@@ -91,6 +90,15 @@ def register_custom_variables(project_dir: Path) -> None:
         spec.loader.exec_module(module)
 
 
+# The geography ids copied onto agents follow the agents' location, which the location choice
+# sub-models change one after another within a step. Held for the iteration, an agent placed by
+# one sub-model would keep its unplaced ids for the rest of the group, so aggregates built on them
+# (zone and block group totals, the skim variables) would disagree with the block totals, which
+# refresh between sub-models. Recomputed when the location changes instead: cheap, and they
+# always match where the agent is.
+AGENT_GEOGRAPHY_ID_SCOPE = None
+
+
 def fillna_median(series: pd.Series) -> pd.Series:
     return series.fillna(series.median())
 
@@ -101,9 +109,10 @@ def register_linked_agent_geography_ids(config: dict[str, Any]) -> None:
 
     for agent, spec in config.get("linked_agents", {}).items():
         # an agent table that already carries the id, e.g. from its input data, is left alone
-        if base_id in orca.get_table(agent).columns:
+        if base_id in sim.columns_of(agent):
             continue
-        generators.make_disagg_var(spec["parent"], agent, base_id, spec["key"], name_based_on_geography=False)
+        generators.make_disagg_var(spec["parent"], agent, base_id, spec["key"], name_based_on_geography=False,
+                                   cache_scope=AGENT_GEOGRAPHY_ID_SCOPE)
 
 
 def register_agent_geography_ids(config: dict[str, Any]) -> None:
@@ -115,11 +124,12 @@ def register_agent_geography_ids(config: dict[str, Any]) -> None:
     agents = [agent for agent in config["variables_to_aggregate"] if agent != base_table]
 
     for agent in agents:
-        agent_columns = orca.get_table(agent).columns
+        agent_columns = sim.columns_of(agent)
         for geography_id in level_ids:
             if geography_id in agent_columns:
                 continue
-            generators.make_disagg_var(base_table, agent, geography_id, base_id, name_based_on_geography=False)
+            generators.make_disagg_var(base_table, agent, geography_id, base_id, name_based_on_geography=False,
+                                       cache_scope=AGENT_GEOGRAPHY_ID_SCOPE)
 
 
 def register_aggregation_variables(config: dict[str, Any], generated_variables: set[str]) -> None:
@@ -157,7 +167,7 @@ def register_proportion_variables(config: dict[str, Any], generated_variables: s
     min_category_count = config.get("min_category_count", 5000)
 
     for agent, discrete_vars in discrete_variables.items():
-        agents = orca.get_table(agent)
+        agents = sim.get_table(agent)
         for var in discrete_vars:
             agents_by_cat = agents[var].value_counts()
             cats_to_measure = agents_by_cat[agents_by_cat > min_category_count].index.values
@@ -193,12 +203,12 @@ def register_base_geography_disaggregations(config: dict[str, Any], generated_va
 
     for spec in config["disaggregations"]:
         required = spec.get("requires_table")
-        if required is not None and required not in orca.list_tables():
+        if required is not None and not sim.is_table(required):
             continue
 
         from_table = spec["from"]
         exclude = set(spec.get("exclude", []))
-        for var in orca.get_table(from_table).columns:
+        for var in sim.columns_of(from_table):
             if var in exclude:
                 continue
             generators.make_disagg_var(
@@ -215,7 +225,7 @@ def register_geographic_dummies(config: dict[str, Any]) -> None:
     base_table, _ = geography.base_geography(config)
 
     for geog_var in config["geog_vars_to_dummify"]:
-        geog_ids = np.unique(orca.get_table(base_table)[geog_var])
+        geog_ids = np.unique(sim.get_table(base_table)[geog_var])
         for geog_id in geog_ids:
             generators.make_dummy_variable(base_table, geog_var, geog_id)
 
@@ -223,10 +233,11 @@ def register_geographic_dummies(config: dict[str, Any]) -> None:
 def register_skim_zone_variable(zone_table: str, skim_table: str, column_name: str, tt: int, var: str, column_time: str):
     """Register a zone-level column summing `var` reachable within `tt` minutes via the `column_time` skim."""
 
-    @orca.column(zone_table, column_name, cache=True, cache_scope="iteration")
-    def column_func():
-        skims = orca.get_table(skim_table).to_frame()
-        zones = orca.get_table(zone_table)
+    @sim.column(zone_table, column_name, reads=[f"{skim_table}.{column_time}", f"{zone_table}.{var}"],
+                cache_scope="iteration")
+    def column_func(**t):
+        skims = t[skim_table]
+        zones = t[zone_table]
         data = misc.compute_range(skims, zones[var], column_time, tt, agg=np.sum)
         return pd.Series(data, index=zones.index).fillna(0)
 
@@ -263,12 +274,16 @@ def register_pandana_access_variable(
     the POIs are counted instead, e.g. the number of stops within the distance.
     """
 
-    @orca.column(onto_table, column_name, cache=True, cache_scope="iteration")
-    def column_func():
-        net = orca.get_injectable("net")
-        columns = [node_column] if variable_to_summarize is None else [node_column, variable_to_summarize]
-        table = orca.get_table(pois_table).to_frame(columns)
-        df = orca.get_table(onto_table).to_frame(node_column)
+    columns = [node_column] if variable_to_summarize is None else [node_column, variable_to_summarize]
+
+    # the network is built once and never changes, so it is read untracked (see mazsim.sim)
+    @sim.column(onto_table, column_name,
+                reads=[f"{pois_table}.{c}" for c in columns] + [f"{onto_table}.{node_column}"],
+                cache_scope="iteration")
+    def column_func(**t):
+        net = sim.get_injectable("net")
+        table = t[pois_table]
+        df = t[onto_table]
         # pandana counts the locations when the variable is omitted
         variable = None if variable_to_summarize is None else table[variable_to_summarize]
         net.set(table[node_column], variable=variable)
@@ -289,10 +304,9 @@ def register_pandana_access_variable(
 def register_accessibility_dummy(table: str, col_name: str, variable: str):
     """Register a 0/1 dummy column marking where `variable` is greater than zero."""
 
-    @orca.column(table, col_name, cache=True, cache_scope="iteration")
-    def func():
-        df = orca.get_table(table).to_frame(variable)
-        return (df[variable] > 0).astype("int32")
+    @sim.column(table, col_name, reads=[f"{table}.{variable}"], cache_scope="iteration")
+    def func(**t):
+        return (t[table][variable] > 0).astype("int32")
 
     return func
 
@@ -352,9 +366,9 @@ def register_ln_variable(table_name: str, column_to_ln: str):
     """Register a log1p-transformed version of a column."""
     new_col_name = "ln_" + column_to_ln
 
-    @orca.column(table_name, new_col_name, cache=True, cache_scope="iteration")
-    def column_func():
-        return np.log1p(orca.get_table(table_name)[column_to_ln])
+    @sim.column(table_name, new_col_name, reads=[f"{table_name}.{column_to_ln}"], cache_scope="iteration")
+    def column_func(**t):
+        return np.log1p(t[table_name][column_to_ln])
 
     return column_func
 
@@ -373,9 +387,9 @@ def register_standardized_variable(table_name: str, column_to_s: str):
     """Register a standardized (z-score) version of a column."""
     new_col_name = "st_" + column_to_s
 
-    @orca.column(table_name, new_col_name, cache=True, cache_scope="iteration")
-    def column_func():
-        return standardize(orca.get_table(table_name)[column_to_s])
+    @sim.column(table_name, new_col_name, reads=[f"{table_name}.{column_to_s}"], cache_scope="iteration")
+    def column_func(**t):
+        return standardize(t[table_name][column_to_s])
 
     return column_func
 
@@ -386,7 +400,8 @@ def register_log_and_standardized_variables(config: dict[str, Any]) -> None:
     table = transforms["table"]
     skip_prefixes = tuple(transforms["skip_prefixes"])
     skip_suffixes = tuple(transforms["skip_suffixes"])
-    columns = orca.get_table(table).columns
+    columns = sim.columns_of(table)
+    existing = set(columns)
 
     for var in columns:
         if var.startswith(skip_prefixes) or var.endswith(skip_suffixes):
@@ -394,17 +409,17 @@ def register_log_and_standardized_variables(config: dict[str, Any]) -> None:
         ln_version = "ln_" + var
         st_version = "st_" + var
         st_ln_version = "st_ln_" + var
-        if ln_version not in columns:
+        if ln_version not in existing:
             register_ln_variable(table, var)
-        if st_version not in columns:
+        if st_version not in existing:
             register_standardized_variable(table, var)
-        if st_ln_version not in columns:
+        if st_ln_version not in existing:
             register_standardized_variable(table, ln_version)
 
 
-@orca.step("register_variables")
+@sim.step("register_variables")
 def register_variables(project_dir: Path) -> None:
-    """Register every derived orca variable: geography ids, aggregations, ratios, disaggregations, skims, and pandana access."""
+    """Register every computed variable: geography ids, aggregations, ratios, disaggregations, skims, and pandana access."""
     config = _load_config(project_dir)
 
     register_geography_ids(config)

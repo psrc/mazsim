@@ -14,7 +14,8 @@ resolution-markers = [
     "python_full_version == '3.11.*' and sys_platform == 'win32'",
     "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 
 [[package]]
@@ -40,6 +41,23 @@ wheels = [
 ]
 
 [[package]]
+name = "apache-hamilton"
+version = "1.90.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pandas", version = "3.0.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "typing-extensions" },
+    { name = "typing-inspect" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/fe/ec/c672e72dd66b633fb65e6011bc7c30c128e090364f8497660b7869e10123/apache_hamilton-1.90.0-py3-none-any.whl", hash = "sha256:95e356f7cb23e1a10d44fd0cf5efd3fb36a077b4ccb673950c92005bfdec2ff7", size = 475199, upload-time = "2026-04-25T18:45:17.514Z" },
+]
+
+[[package]]
 name = "autograd"
 version = "1.9.1"
 source = { registry = "https://pypi.org/simple" }
@@ -58,7 +76,8 @@ name = "blosc2"
 version = "4.3.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "msgpack" },
@@ -164,7 +183,8 @@ resolution-markers = [
     "python_full_version == '3.11.*' and sys_platform == 'win32'",
     "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "contourpy", version = "1.3.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.11.*'" },
@@ -431,7 +451,8 @@ name = "contourpy"
 version = "1.3.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" } },
@@ -672,6 +693,17 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d8/b8/bb129f524210c5d3eb8616876e02af280fba8b5554e0ac1afad80b51e06b/contourpy-1.4.0-cp315-cp315t-win32.whl", hash = "sha256:90feb8da006803a95ba573fddc9536357d0c3faddc3a4c9e22816ca49af52878", size = 371854, upload-time = "2026-09-11T19:04:48.106Z" },
     { url = "https://files.pythonhosted.org/packages/d8/b1/bc774d9d200cfc4f073bba78b1bb1cb3b55bf1c8c345eae41fc2db510459/contourpy-1.4.0-cp315-cp315t-win_amd64.whl", hash = "sha256:de503609fdb71f597634ca64fb4bd2f13d27c97f140e912b1e8ed93544840df0", size = 262450, upload-time = "2026-09-11T19:04:49.502Z" },
     { url = "https://files.pythonhosted.org/packages/54/bf/eb4ff492e1c3d027617b5a20e4e6d63a035b41b8cf77a95950159556a3a5/contourpy-1.4.0-cp315-cp315t-win_arm64.whl", hash = "sha256:78ed5c5f962b3e156109f0531b174a65ba80d13cc681a70227b12524c162e184", size = 587064, upload-time = "2026-09-11T19:04:51.148Z" },
+]
+
+[[package]]
+name = "currents-pandas"
+version = "0.1.0"
+source = { git = "https://github.com/stefancoe/horca.git?subdirectory=packages%2Fpandas&branch=split-packages#e9c70b3f117f8c2935713c91d23155cb175e2138" }
+dependencies = [
+    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pandas", version = "3.0.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "sf-hamilton", version = "1.89.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.10.1'" },
+    { name = "sf-hamilton", version = "1.90.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.10.1'" },
 ]
 
 [[package]]
@@ -1144,7 +1176,8 @@ name = "matplotlib"
 version = "3.10.9"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "contourpy", version = "1.3.2", source = { registry = "https://pypi.org/simple" } },
@@ -1310,12 +1343,12 @@ dependencies = [
     { name = "autograd" },
     { name = "bokeh", version = "3.9.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "bokeh", version = "3.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "currents-pandas" },
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "orca" },
     { name = "pandana" },
     { name = "pandera" },
     { name = "pyyaml" },
@@ -1327,14 +1360,14 @@ dependencies = [
 requires-dist = [
     { name = "autograd", specifier = ">=1.9.0" },
     { name = "bokeh", specifier = ">=3.9.1" },
+    { name = "currents-pandas", git = "https://github.com/stefancoe/horca.git?subdirectory=packages%2Fpandas&branch=split-packages" },
     { name = "matplotlib", specifier = ">=3.10.9" },
     { name = "numpy", specifier = ">2" },
-    { name = "orca" },
     { name = "pandana" },
     { name = "pandera", specifier = ">=0.33.1" },
     { name = "pyyaml", specifier = ">=6.0.3" },
     { name = "urbansim" },
-    { name = "urbansim-templates" },
+    { name = "urbansim-templates", git = "https://github.com/jkolberg/urbansim_templates.git?branch=table-backend" },
 ]
 
 [[package]]
@@ -1528,7 +1561,8 @@ name = "numexpr"
 version = "2.14.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" } },
@@ -1669,7 +1703,8 @@ name = "numpy"
 version = "2.2.6"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/76/21/7d2a95e4bba9dc13d043ee156a356c0a8f0c6309dff6b21b4d71a073b8a8/numpy-2.2.6.tar.gz", hash = "sha256:e29554e2bef54a90aa5cc07da6ce955accb83f21ab5de01a62c8478897b264fd", size = 20276440, upload-time = "2025-05-17T22:38:04.611Z" }
 wheels = [
@@ -1975,7 +2010,8 @@ name = "pandas"
 version = "2.3.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" } },
@@ -2516,7 +2552,8 @@ name = "scikit-learn"
 version = "1.7.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "joblib" },
@@ -2636,7 +2673,8 @@ name = "scipy"
 version = "1.15.3"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" } },
@@ -2849,6 +2887,51 @@ wheels = [
 ]
 
 [[package]]
+name = "sf-hamilton"
+version = "1.89.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version < '3.10.1'",
+]
+dependencies = [
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" } },
+    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" } },
+    { name = "typing-extensions" },
+    { name = "typing-inspect" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/12/1c/5205e36ca4eebfef29a6f75398812bfb923c9aad71fd9ad3248b7703a9b9/sf_hamilton-1.89.0.tar.gz", hash = "sha256:dec10455ce5dacd9402c7c8325c2eb2959c0f96f912dfcf2c999ef556421d2d2", size = 360574, upload-time = "2025-10-11T17:43:55.68Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/66/ce/3591411d90bf0f6829fec4403f77a63280c8eee942f55715ae1ed7ff8492/sf_hamilton-1.89.0-py3-none-any.whl", hash = "sha256:25c0efeb498cd1847aec5fbde2e69b4756c4e0c2a5238bbedbe2178d559fd677", size = 468919, upload-time = "2025-10-11T17:43:53.902Z" },
+]
+
+[[package]]
+name = "sf-hamilton"
+version = "1.90.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14' and sys_platform == 'win32'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.13.*' and sys_platform == 'win32'",
+    "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'win32'",
+    "python_full_version == '3.11.*' and sys_platform == 'emscripten'",
+    "python_full_version == '3.11.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+]
+dependencies = [
+    { name = "apache-hamilton" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/05/86/ceff43cd102bb9da608c54bea2eeb36724c1d30ff6f7587c307f11876e32/sf_hamilton-1.90.0.tar.gz", hash = "sha256:d9015cd818a74a6c624e868903b69761bc0b01c44230932bf0a0ed8ff7aa952e", size = 2615, upload-time = "2026-04-25T19:44:31.314Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/72/a0/03432cbe549a850d10682e65c7c1ade516b20ae2d434c659046213c5d373/sf_hamilton-1.90.0-py3-none-any.whl", hash = "sha256:09b75e2c8b857bde57e097f3a0f6e4759ee7574876df77c62840051fb2c4bce9", size = 2134, upload-time = "2026-04-25T19:44:29.688Z" },
+]
+
+[[package]]
 name = "six"
 version = "1.17.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2937,7 +3020,8 @@ name = "tables"
 version = "3.10.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version < '3.11'",
+    "python_full_version >= '3.10.1' and python_full_version < '3.11'",
+    "python_full_version < '3.10.1'",
 ]
 dependencies = [
     { name = "blosc2", version = "4.3.3", source = { registry = "https://pypi.org/simple" } },
@@ -3140,7 +3224,7 @@ wheels = [
 [[package]]
 name = "urbansim-templates"
 version = "0.3"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/jkolberg/urbansim_templates.git?branch=table-backend#97d82d6f8d1a1427e25e0358ca9439e1a0dcca6a" }
 dependencies = [
     { name = "choicemodels" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -3156,10 +3240,6 @@ dependencies = [
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "statsmodels" },
     { name = "urbansim" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/1c/7ef71a10af7e86b30321de7d72f1a80bafc6431f42a1daa0902eaff29223/urbansim_templates-0.3.tar.gz", hash = "sha256:d043f2f55364f89a5994c0de25ccb1ff00f28e5c0a41452ac75b0853bb318066", size = 81403, upload-time = "2026-09-16T21:32:27.081Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/8b/20/3230937f41f6bcb498c35cc3ee0dda9fdee91c1e2dcd8347f4819ec4a167/urbansim_templates-0.3-py3-none-any.whl", hash = "sha256:966b2f8623da59a777b161f9205b0029817850cf617c1b3a1f693204558748eb", size = 48671, upload-time = "2026-09-16T21:32:25.516Z" },
 ]
 
 [[package]]

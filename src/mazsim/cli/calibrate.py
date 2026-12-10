@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import orca
 import yaml
 from autograd import grad
 from autograd.misc.optimizers import adam
@@ -15,8 +14,8 @@ import pandas as pd
 from urbansim.models import util
 from urbansim_templates import modelmanager as mm
 
-# side-effect imports: registers the load_data/build_networks/register_variables/setup_lcms orca steps
-from mazsim import data_loader, submodels, variable_loader
+# side-effect imports: registers the load_data/build_networks/register_variables/setup_lcms steps
+from mazsim import data_loader, sim, submodels, variable_loader
 from mazsim.submodels import initialize_submodels
 
 
@@ -39,11 +38,11 @@ def _get_calib_targets(
     households, jobs, or units is never calibrated toward negative growth.
     """
     # empty target geography df
-    idx = list(orca.get_table("blocks").to_frame(target_geography)[target_geography].unique())
+    idx = list(sim.get_table("blocks").to_frame(target_geography)[target_geography].unique())
     df = pd.DataFrame(index=idx)
 
     # get target data
-    data = orca.get_table(f"{lcm_config['target_type']}_calib_targets").local
+    data = sim.get_table(f"{lcm_config['target_type']}_calib_targets").local
     data = data.fillna(0)
 
     # the target column these tables used to carry, rebuilt from the per-year counts
@@ -58,7 +57,7 @@ def _get_calib_targets(
     strip = lcm_config.get("chooser_filter_strip", "").format(
         base_year=base_year, historic_year=historic_year
     )
-    for segment in orca.get_injectable(f"{lcm}_step_names"):
+    for segment in sim.get_injectable(f"{lcm}_step_names"):
         chooser_filters = mm.get_step(segment).chooser_filters
         if strip and strip not in chooser_filters:
             raise ValueError(
@@ -77,7 +76,7 @@ def _get_calib_targets(
         .fillna(0)
     )
 
-    for model_name in orca.get_injectable(f"{lcm}_step_names"):
+    for model_name in sim.get_injectable(f"{lcm}_step_names"):
         segment = model_name.replace(lcm, "")
         if segment not in data_gr.columns:
             raise ValueError(
@@ -139,7 +138,7 @@ def _model_calibration(
     # add county-level indicators if desired, one per distinct county id present in blocks
     extra_calib_cols = []
     if county_calib:
-        county_ids = orca.get_table("blocks").to_frame(county_geography)[county_geography].unique()
+        county_ids = sim.get_table("blocks").to_frame(county_geography)[county_geography].unique()
         extra_calib_cols += [f"{county_geography}_is_{county_id}" for county_id in county_ids]
         if std:
             extra_calib_cols = ["st_" + col for col in extra_calib_cols]
@@ -148,7 +147,7 @@ def _model_calibration(
 
     # get exp vars and vacant capacity by block with the target geography
     tracking_cols = [capacity_var, target_geography]
-    buildings = orca.get_table("blocks").to_frame(calib_expvars + tracking_cols)
+    buildings = sim.get_table("blocks").to_frame(calib_expvars + tracking_cols)
 
     # tracking: vacant capacity and target geography
     tracking_table = buildings[tracking_cols]
@@ -305,7 +304,7 @@ def _calibrate_lcm(project_dir: Path, lcm: str) -> None:
     # the target column holds change over the whole period, but the lcms allocate one year at a time
     aggr_growth = raw_data[calib_dict["target_col"]].sum() / (base_year - historic_year)
 
-    for segment in orca.get_injectable(f"{lcm}_step_names"):
+    for segment in sim.get_injectable(f"{lcm}_step_names"):
         m = _model_calibration(
             segment=segment,
             lcm=lcm,
@@ -325,19 +324,19 @@ def _calibrate_lcm(project_dir: Path, lcm: str) -> None:
         mm.register(m)  # overwrites any previously registered model of the same name
 
 
-@orca.step("calibrate_hlcm")
+@sim.step("calibrate_hlcm")
 def calibrate_hlcm(project_dir: Path) -> None:
     """Calibrate every HLCM sub-model against household_calib_targets and register the results."""
     _calibrate_lcm(project_dir, "hlcm")
 
 
-@orca.step("calibrate_jlcm")
+@sim.step("calibrate_jlcm")
 def calibrate_jlcm(project_dir: Path) -> None:
     """Calibrate every JLCM sub-model against job_calib_targets and register the results."""
     _calibrate_lcm(project_dir, "jlcm")
 
 
-@orca.step("calibrate_hulcm")
+@sim.step("calibrate_hulcm")
 def calibrate_hulcm(project_dir: Path) -> None:
     """Calibrate every HULCM sub-model against housing_unit_calib_targets and register the results."""
     _calibrate_lcm(project_dir, "hulcm")
@@ -353,12 +352,12 @@ def add_run_args(parser):
     )
 
 def run(args):
-    """Run the orca steps listed under calibration_steps in calibrate.yaml."""
+    """Run the model steps listed under calibration_steps in calibrate.yaml."""
     project_dir = Path(args.configs_dir).parent
     calibration_steps = _load_calibrate_yaml(project_dir)["calibration_steps"]
-    orca.add_injectable("project_dir", project_dir)
-    orca.add_injectable('running_calibrate', True) # overrides calibrated status to False for running calibration
-    orca.run(calibration_steps)
+    sim.add_injectable("project_dir", project_dir)
+    sim.add_injectable('running_calibrate', True) # overrides calibrated status to False for running calibration
+    sim.run(calibration_steps)
     sys.exit()
 
 if __name__ == "__main__":

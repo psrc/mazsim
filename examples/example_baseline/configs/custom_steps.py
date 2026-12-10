@@ -1,9 +1,8 @@
-import orca
+from mazsim import sim
 
 
-@orca.step('custom_step_example')
-def custom_step_example():
-    year = orca.get_injectable('year')
-    job_count = len(orca.get_table('jobs'))
-    hh_count = len(orca.get_table('households'))
+@sim.step('custom_step_example')
+def custom_step_example(year):
+    job_count = len(sim.get_table('jobs'))
+    hh_count = len(sim.get_table('households'))
     print(f"Year: {year}, Job count: {job_count}, Household count: {hh_count}")

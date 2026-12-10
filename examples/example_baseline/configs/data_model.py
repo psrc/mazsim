@@ -3,7 +3,7 @@ Data Model for Project CSV Inputs
 
 Defines the enumerated variables and pandera schemas used to validate each
 table listed under `data_sources` in settings.yaml before it is registered
-with orca. Customize the enums/fields here as the input data changes.
+as a model table. Customize the enums/fields here as the input data changes.
 """
 
 from __future__ import annotations
@@ -540,7 +540,7 @@ TABLE_MODELS: dict[str, type[pa.DataFrameModel]] = {
     "annual_job_control_totals": AnnualJobControlTotals,
 }
 
-# Maps each table to the column(s) orca should set as its index, after validation.
+# Maps each table to the column(s) set as its index, after validation.
 # The base geography's table is indexed by its base geography id, which is also the value
 # location choice models write and the value agents hold in their geography_id column.
 TABLE_INDEXES: dict[str, str | list[str]] = {

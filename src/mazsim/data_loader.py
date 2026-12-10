@@ -1,15 +1,14 @@
-"""Validate the project's CSV tables against its data_model.py schemas and register them with orca."""
+"""Validate the project's CSV tables against its data_model.py schemas and register them as model tables."""
 
 import zipfile
 from pathlib import Path
 import numpy as np
-import orca
 import pandana as pdna  # type: ignore[import-not-found]
 import pandas as pd
 import pandera.pandas as pa
 from urbansim.utils import misc
 
-from mazsim import config, geography
+from mazsim import config, geography, sim
 
 # observed counts land on the base geography as obs_<type>; variables.yaml aggregates them to sum_obs_<type>
 OBSERVED_PREFIX = "obs_"
@@ -35,7 +34,7 @@ def _active_sources(settings: dict) -> list[tuple[str, str, bool]]:
     under the regular table name in place of the regular file, so the project's data model,
     variables, and sub-models apply to it unchanged. Every other run ignores them.
     """
-    calibrating = orca.is_injectable("running_calibrate") and orca.get_injectable("running_calibrate")
+    calibrating = sim.is_injectable("running_calibrate") and sim.get_injectable("running_calibrate")
     sources = [next(iter(entry.items())) for entry in settings.get("data_sources", [])]
 
     if not calibrating:
@@ -58,11 +57,11 @@ def _check_base_geography_ids(history_tables: set[str], base_table: str, base_id
     a NaN. Mismatches in a history year table are errors; elsewhere, e.g. in observed_data, which
     is not swapped, they are warnings.
     """
-    base_index = orca.get_table(base_table).local.index
-    for table_name in orca.list_tables():
+    base_index = sim.get_table(base_table).index
+    for table_name in sim.list_tables():
         if table_name == base_table:
             continue
-        table = orca.get_table(table_name).local
+        table = sim.get_table(table_name).local
         if base_id in table.columns:
             ids = table[base_id]
         elif table.index.name == base_id:
@@ -82,7 +81,7 @@ def _check_base_geography_ids(history_tables: set[str], base_table: str, base_id
 
 def register_tables(project_dir: Path) -> None:
     """Load every table in data_sources.yaml, validate it against the project's data model, and register it."""
-    data_dir = project_dir / orca.get_injectable('data_dir')
+    data_dir = project_dir / sim.get_injectable('data_dir')
     data_model = config.load_data_model(project_dir)
 
     settings = config.load_yaml("data_sources.yaml", project_dir)
@@ -96,7 +95,7 @@ def register_tables(project_dir: Path) -> None:
         if index_col:
             df = df.set_index(index_col)
 
-        orca.add_table(table_name, df)
+        sim.add_table(table_name, df)
         if from_history_year:
             history_tables.add(table_name)
 
@@ -105,16 +104,17 @@ def register_tables(project_dir: Path) -> None:
         variables = config.load_yaml("variables.yaml", project_dir)
         base_table, base_id = geography.base_geography(variables)
         _check_base_geography_ids(history_tables, base_table, base_id)
-    orca.add_injectable("history_year_tables", history_tables)
+    sim.add_injectable("history_year_tables", history_tables)
 
 
 def register_aggregation_table(table_name, table_id, base_table):
     """
     Generator function for tables representing aggregate geography.
     """
-    @orca.table(table_name, cache=True)
-    def func():
-        geog_ids = orca.get_table(base_table)[table_id].value_counts().index.values
+    # computed rather than stored: the id is often a column registered later, by register_variables
+    @sim.table(table_name, reads=[f"{base_table}.{table_id}"], cache_scope="forever")
+    def func(**t):
+        geog_ids = t[base_table][table_id].value_counts().index.values
         df = pd.DataFrame(index=geog_ids)
         df.index.name = table_id
         return df
@@ -127,10 +127,10 @@ def _register_observed_data(project_dir):
     type_col, year_col = cfg["type_column"], cfg["year_column"]
     id_col = cfg["id_column"]
 
-    df = orca.get_table(cfg["table"]).local
+    df = sim.get_table(cfg["table"]).local
     latest_years = df.groupby(type_col)[year_col].max()
-    target = orca.get_table(cfg["target_table"])
-    history_tables = orca.get_injectable("history_year_tables") if orca.is_injectable("history_year_tables") else set()
+    target = sim.get_table(cfg["target_table"])
+    history_tables = sim.get_injectable("history_year_tables") if sim.is_injectable("history_year_tables") else set()
     target_is_history_year = cfg["target_table"] in history_tables
     if target_is_history_year and cfg["table"] not in history_tables:
         print(f"WARNING: {cfg['table']} is keyed by the regular {cfg['target_table']} ids, so it is not "
@@ -141,13 +141,13 @@ def _register_observed_data(project_dir):
         if obs_type not in latest_years:
             raise ValueError(f"{cfg['table']} has no rows of type {obs_type!r}.")
         year = latest_years[obs_type].item()
-        orca.add_injectable(f"observed_{obs_type}_year", year)
+        sim.add_injectable(f"observed_{obs_type}_year", year)
 
         col_name = f"{OBSERVED_PREFIX}{obs_type}"
         if target_is_history_year and cfg["table"] not in history_tables:
             # the observed ids belong to the regular geography; the same id can be a different
             # place in the history year table, so nothing is attached rather than the wrong values
-            orca.add_column(cfg["target_table"], col_name, pd.Series(np.nan, index=target.index))
+            sim.add_column(cfg["target_table"], col_name, pd.Series(np.nan, index=target.index))
             continue
         observed = (
             df.loc[(df[type_col] == obs_type) & (df[year_col] == year)]
@@ -158,13 +158,13 @@ def _register_observed_data(project_dir):
             # the observed ids key a column on the target table rather than its index, e.g. the
             # base geography id when the target table is indexed by a finer id of its own
             observed = misc.reindex(observed, target[id_col])
-        orca.add_column(cfg["target_table"], col_name, observed)
+        sim.add_column(cfg["target_table"], col_name, observed)
 
 
 def _missing_table_files(project_dir) -> list[Path]:
     """Files this run will load from data_sources.yaml that are missing from disk."""
     cfg = config.load_yaml("data_sources.yaml", project_dir)
-    data_dir_path = Path.joinpath(project_dir, orca.get_injectable('data_dir'))
+    data_dir_path = Path.joinpath(project_dir, sim.get_injectable('data_dir'))
     paths = (data_dir_path / file_name for _, file_name, _ in _active_sources(cfg))
     return [path for path in paths if not path.exists()]
 
@@ -185,7 +185,7 @@ def unzip_data_archive(project_dir):
         return
 
     cfg = config.load_yaml("data_sources.yaml", project_dir)
-    data_dir_path = Path.joinpath(project_dir, orca.get_injectable('data_dir'))
+    data_dir_path = Path.joinpath(project_dir, sim.get_injectable('data_dir'))
     for key in ("data_archive", "scenario_data_archive"):
         if not cfg.get(key):
             continue
@@ -198,17 +198,17 @@ def unzip_data_archive(project_dir):
             zip_ref.extractall(archive_path.parent)
 
 
-@orca.step("load_data")
+@sim.step("load_data")
 def load_data():
-    """Load and register all project tables with orca."""
-    project_dir = orca.get_injectable('project_dir')
+    """Load and register all project tables."""
+    project_dir = sim.get_injectable('project_dir')
     unzip_data_archive(project_dir)
     register_tables(project_dir)
 
     variables = config.load_yaml("variables.yaml", project_dir)
     base_table = variables["base_geography"]["table"]
     # tables a project supplies itself (zones, say) are already registered and are left alone
-    registered_tables = set(orca.list_tables())
+    registered_tables = set(sim.list_tables())
     for geography_name, geography_id in geography.geography_level_keys(variables).items():
         if geography_name == base_table or geography_name in registered_tables:
             continue
@@ -216,7 +216,7 @@ def load_data():
 
     _register_observed_data(project_dir)
 
-@orca.step()
+@sim.step()
 def build_networks(project_dir):
     cfg = config.load_yaml("networks.yaml", project_dir)
 
@@ -228,8 +228,8 @@ def build_networks(project_dir):
     x_col, y_col, node_id_col = cfg["x_column"], cfg["y_column"], cfg["node_id_column"]
     from_col, to_col = cfg["from_column"], cfg["to_column"]
 
-    nodes = orca.get_table(cfg["nodes_table"]).local
-    edges = orca.get_table(cfg["edges_table"]).local
+    nodes = sim.get_table(cfg["nodes_table"]).local
+    edges = sim.get_table(cfg["edges_table"]).local
     print('Number of nodes is %s.' % len(nodes))
     print('Number of edges is %s.' % len(edges))
     net = pdna.Network(nodes[x_col], nodes[y_col], edges[from_col], edges[to_col],
@@ -241,16 +241,21 @@ def build_networks(project_dir):
     net.precompute(precompute_distance)
     print('Network precompute done.')
 
-    b = orca.get_table(cfg["onto_table"]).local
+    # .local is a copy, so the columns added to it are stored back as a whole at the end
+    b = sim.get_table(cfg["onto_table"]).local
     b[node_id_col] = net.get_node_ids(b[x_col], b[y_col])
-    orca.add_injectable("net", net)
+    sim.add_injectable("net", net)
     for poi_table in cfg.get("poi_tables", []):
         get_node_ids(net, poi_table, x_col, y_col, node_id_col)
 
     edge_type_col = cfg.get("edge_type_column")
-    if not edge_type_col or edge_type_col not in edges.columns:
-        return
+    if edge_type_col and edge_type_col in edges.columns:
+        _flag_edge_type_nodes(cfg, edges, b, edge_type_col, node_id_col, from_col, to_col)
+    sim.add_table(cfg["onto_table"], b)
 
+
+def _flag_edge_type_nodes(cfg, edges, b, edge_type_col, node_id_col, from_col, to_col):
+    """Add <edge_type>_node and node_flags columns to `b`, the onto_table's stored frame."""
     for edge_type in edges[edge_type_col].unique():
         to_nodes = edges[edges[edge_type_col] == edge_type][to_col].values
         from_nodes = edges[edges[edge_type_col] == edge_type][from_col].values
@@ -265,6 +270,6 @@ def build_networks(project_dir):
         b[flag_name] = (b[present].sum(axis=1) > 0).astype(int).astype('float')
 
 def get_node_ids(net, table, x_col, y_col, node_id_col):
-    table_df = orca.get_table(table).to_frame([x_col, y_col])
+    table_df = sim.get_table(table).to_frame([x_col, y_col])
     table_df[node_id_col] = net.get_node_ids(table_df[x_col], table_df[y_col])
-    orca.add_column(table, node_id_col, table_df[node_id_col], cache = True, cache_scope = 'forever')
+    sim.add_column(table, node_id_col, table_df[node_id_col])

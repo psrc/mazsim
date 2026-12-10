@@ -2,7 +2,6 @@ import copy
 from pathlib import Path
 
 import numpy as np
-import orca
 import pandas as pd
 
 from urbansim_templates import modelmanager as mm
@@ -14,12 +13,12 @@ from urbansim.models import RegressionModel, SegmentedRegressionModel, \
     GrowthRateTransition, transition, relocation
 from urbansim.models.util import columns_in_formula
 
-from mazsim import config
+from mazsim import config, sim
 from mazsim.control_totals import UNPLACED, refresh_subregion
 from mazsim.data_loader import OBSERVED_PREFIX
 
 
-@orca.step('initialize_submodels')
+@sim.step('initialize_submodels')
 def initialize_submodels(project_dir):
     """Point modelmanager at the project's submodels directory, where every saved step yaml lives."""
     submodels_dir = config.configs_dir(project_dir) / 'submodels'
@@ -60,15 +59,15 @@ def _use_calibrated_submodels(group, group_config, running_calibrate):
             "settings.yaml flag (e.g. calibrated_hh) deciding whether the group's sub-models are "
             "calibrated.".format(group)
         )
-    if not orca.is_injectable(setting):
+    if not sim.is_injectable(setting):
         raise ValueError(
             "settings.yaml has no {} flag, which submodel_list.yaml points at with "
             "submodel_groups.{}.calibrated_setting.".format(setting, group)
         )
-    return bool(orca.get_injectable(setting))
+    return bool(sim.get_injectable(setting))
 
 
-@orca.step('setup_lcms')
+@sim.step('setup_lcms')
 def setup_lcms(project_dir):
     """Register a "<group>_step_names" injectable for every group in submodel_list.yaml."""
     cfg = config.load_yaml('submodel_list.yaml', project_dir)
@@ -79,13 +78,13 @@ def setup_lcms(project_dir):
     # calibration runs always fit the uncalibrated submodels; simulation runs use a group's
     # calibrated submodels only when that group's settings.yaml flag is set
     # 'running_calibrate' is only injected by the calibrate command
-    running_calibrate = orca.is_injectable('running_calibrate') and orca.get_injectable('running_calibrate')
+    running_calibrate = sim.is_injectable('running_calibrate') and sim.get_injectable('running_calibrate')
 
     for group, group_config in groups.items():
         list_name = 'submodel_list_calib' \
             if _use_calibrated_submodels(group, group_config, running_calibrate) \
             else 'submodel_list'
-        models_from_yaml = orca.get_injectable(list_name)
+        models_from_yaml = sim.get_injectable(list_name)
         if group not in models_from_yaml:
             raise ValueError(
                 "submodel_list.yaml has no {} entry in {}; add its sub-models there or remove the "
@@ -94,41 +93,41 @@ def setup_lcms(project_dir):
         segments = models_from_yaml[group]
         unsegmented = [segment.split('.')[0] for segment in segments]
 
-        if orca.get_injectable(group_config['ct_type']) == 'sub_ct':
-            subregions = orca.get_table(subregion_source['table']).to_frame(subregion_column)[subregion_column].unique()
+        if sim.get_injectable(group_config['ct_type']) == 'sub_ct':
+            subregions = sim.get_table(subregion_source['table']).to_frame(subregion_column)[subregion_column].unique()
             step_names = [generate_subregion_model(subregion, segment, subregion_column)
                           for segment in segments for subregion in subregions]
         else:
             step_names = list(unsegmented)
 
-        orca.add_injectable(f'{group}_step_names', sorted(step_names, reverse=True))
+        sim.add_injectable(f'{group}_step_names', sorted(step_names, reverse=True))
 
         unsegmented_injectable = group_config.get('unsegmented_injectable')
         if unsegmented_injectable:
-            orca.add_injectable(unsegmented_injectable, sorted(unsegmented, reverse=True))
+            sim.add_injectable(unsegmented_injectable, sorted(unsegmented, reverse=True))
 
 
 def _price_models(project_dir=None):
     return config.load_yaml('submodel_list.yaml', project_dir)['price_models']
 
 
-@orca.step('rent_price_model')
+@sim.step('rent_price_model')
 def rent_price_model(project_dir):
     """Predict the configured rent variable from its fitted hedonic regression."""
     mm.get_step(_price_models(project_dir)['rent_price_model']).run()
 
 
-@orca.step('value_price_model')
+@sim.step('value_price_model')
 def value_price_model(project_dir):
     """Predict the configured value variable from its fitted hedonic regression."""
     mm.get_step(_price_models(project_dir)['value_price_model']).run()
 
 
-@orca.step('clip_price_data')
+@sim.step('clip_price_data')
 def clip_price_data(project_dir):
     """The hedonics are linear and can predict negative prices, so hold them at zero."""
     clip = _price_models(project_dir)['clip']
-    table = orca.get_table(clip['table'])
+    table = sim.get_table(clip['table'])
     for column in clip['columns']:
         table.update_col(column, table[column].clip(lower=0))
 
@@ -161,21 +160,28 @@ def _check_model_data(model):
 
 
 def _run_lcms(step_names_injectable):
-    steps = orca.get_injectable(step_names_injectable)
+    steps = sim.get_injectable(step_names_injectable)
     for step_name in steps:
         _check_model_data(mm.get_step(step_name))
-    orca.run(steps, [orca.get_injectable('iter_var')])
+    # each sub-model sees the agents the ones before it placed: 'step' columns are refreshed
+    # between sub-models and 'iteration' columns after the group, as when orca ran them as a
+    # nested run of their own
+    for step_name in steps:
+        print(f"Running sub-model '{step_name}'")
+        mm.get_step(step_name).run()
+        sim.clear_cache('step')
+    sim.clear_cache('iteration')
 
 
-@orca.step('household_lcms')
+@sim.step('household_lcms')
 def household_lcms():
     _run_lcms('hlcm_step_names')
 
-@orca.step('job_lcms')
+@sim.step('job_lcms')
 def job_lcms():
     _run_lcms('jlcm_step_names')
 
-@orca.step('housing_unit_lcms')
+@sim.step('housing_unit_lcms')
 def housing_unit_lcms():
     _run_lcms('hulcm_step_names')
 
@@ -187,11 +193,11 @@ def _segment_block_probabilities(lcm_group, segment_column):
     """
     # the subregion-suffixed copies made by setup_lcms share their parents' coefficients,
     # so the unsegmented models give the same probabilities with far less work
-    step_names = orca.get_injectable(f'reg_{lcm_group}_step_names') \
-        if orca.is_injectable(f'reg_{lcm_group}_step_names') \
-        else orca.get_injectable(f'{lcm_group}_step_names')
+    step_names = sim.get_injectable(f'reg_{lcm_group}_step_names') \
+        if sim.is_injectable(f'reg_{lcm_group}_step_names') \
+        else sim.get_injectable(f'{lcm_group}_step_names')
 
-    blocks = orca.get_table('blocks')
+    blocks = sim.get_table('blocks')
     utilities = {}
     for step_name in step_names:
         model = mm.get_step(step_name)
@@ -225,7 +231,7 @@ def _grow_pool(df, table_name, shortfall, year_built_column, year):
     print(f'WARNING: the unplaced {table_name} pool is {shortfall:,} short of the observed '
           f'{year} totals; cloning that many rows to cover it.')
     df, added, _ = transition.add_rows(df, shortfall)
-    df.loc[added, orca.get_injectable('geography_id')] = UNPLACED
+    df.loc[added, sim.get_injectable('geography_id')] = UNPLACED
     if year_built_column:
         df.loc[added, year_built_column] = year
     return df
@@ -235,14 +241,14 @@ def _place_type(type_name, spec, year):
     """Force each block's row count for one agent table onto its observed value."""
     table_name = spec['table']
     segment_column = spec['segment_column']
-    location_column = orca.get_injectable('geography_id')
+    location_column = sim.get_injectable('geography_id')
 
-    table = orca.get_table(table_name)
+    table = sim.get_table(table_name)
     df = table.to_frame(table.local_columns)
     # unit_type_id is stored as a float, so it needs coercing to match the probability columns
     segments = table.to_frame([segment_column])[segment_column].astype(int)
 
-    observed = orca.get_table('blocks').to_frame([f'{OBSERVED_PREFIX}{type_name}'])
+    observed = sim.get_table('blocks').to_frame([f'{OBSERVED_PREFIX}{type_name}'])
     observed = observed[f'{OBSERVED_PREFIX}{type_name}'].dropna()
     current = df[location_column].value_counts().reindex(observed.index, fill_value=0)
     delta = observed.astype(int) - current
@@ -264,16 +270,16 @@ def _place_type(type_name, spec, year):
     shortfall = int(deficit.sum()) - len(pool)
     if shortfall > 0:
         df = _grow_pool(df, table_name, shortfall, spec.get('year_built_column'), year)
-        # the clones have to reach orca before a computed segment column can be read back for them
-        orca.add_table(table_name, df)
-        table = orca.get_table(table_name)
+        # the clones have to be stored before a computed segment column can be read back for them
+        sim.add_table(table_name, df)
+        table = sim.get_table(table_name)
         segments = table.to_frame([segment_column])[segment_column].astype(int)
         pool = df.index[df[location_column] == UNPLACED]
 
     placements = _draw_from_pool(pool, segments.loc[pool].to_numpy(), deficit, probabilities)
     df.loc[placements.index, location_column] = placements.to_numpy()
 
-    orca.add_table(table_name, df)
+    sim.add_table(table_name, df)
     # the pool is drawn from regionwide, so rows can land in a different subregion than they left
     refresh_subregion(table_name)
     print(f'Observed {year} {type_name}: placed {len(placements):,} and unplaced {len(evicted):,} '
@@ -371,12 +377,12 @@ def _draw_from_pool(pool, pool_segments, deficit, probabilities):
 
 def _reconcile_agents(spec, blocks_to_check):
     """Unplace agents at random wherever removing spaces left a block with more agents than rows."""
-    location_column = orca.get_injectable('geography_id')
+    location_column = sim.get_injectable('geography_id')
     agents_name = spec['agents']
-    agents = orca.get_table(agents_name)
+    agents = sim.get_table(agents_name)
     agent_df = agents.to_frame(agents.local_columns)
 
-    spaces = orca.get_table(spec['spaces'])[location_column].value_counts()
+    spaces = sim.get_table(spec['spaces'])[location_column].value_counts()
     occupied = agent_df[location_column].value_counts()
     excess = occupied.reindex(blocks_to_check, fill_value=0) - spaces.reindex(blocks_to_check, fill_value=0)
     excess = excess[excess > 0]
@@ -389,28 +395,28 @@ def _reconcile_agents(spec, blocks_to_check):
         return
 
     agent_df.loc[displaced, location_column] = UNPLACED
-    orca.add_table(agents_name, agent_df)
+    sim.add_table(agents_name, agent_df)
 
     for linked_name, key in (spec.get('linked_tables') or {}).items():
-        linked = orca.get_table(linked_name)
+        linked = sim.get_table(linked_name)
         linked_df = linked.to_frame(linked.local_columns)
         linked_df.loc[linked_df[key].isin(displaced), location_column] = UNPLACED
-        orca.add_table(linked_name, linked_df)
+        sim.add_table(linked_name, linked_df)
 
     print(f'Unplaced {len(displaced):,} {agents_name} left without a space by the observed removals.')
 
 
-@orca.step('place_observed_data')
+@sim.step('place_observed_data')
 def place_observed_data():
     cfg = config.load_yaml('observed_data.yaml')
     if not cfg.get('place_observed_data'):
         return
 
     variables = cfg['types_to_place']
-    year = orca.get_injectable('year')
+    year = sim.get_injectable('year')
     obs_year_match = []
     for variable in variables:
-        if orca.get_injectable(f'observed_{variable}_year') == year:
+        if sim.get_injectable(f'observed_{variable}_year') == year:
             obs_year_match.append(variable)
     if not obs_year_match:
         return

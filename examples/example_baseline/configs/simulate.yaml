@@ -1,4 +1,4 @@
-# orca steps to run during simulation:
+# model steps to run during simulation:
 preprocessing_steps:
   - load_settings
   - start_run_log

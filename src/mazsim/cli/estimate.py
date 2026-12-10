@@ -12,15 +12,14 @@ from typing import Any, Callable
 import sys
 
 import numpy as np
-import orca
 import yaml
 from urbansim.models import util
 from urbansim_templates import modelmanager as mm
 from urbansim_templates.models import LargeMultinomialLogitStep, OLSRegressionStep
 from urbansim_templates.utils import to_list
 
-# side-effect imports: registers the load_data/build_networks/register_variables orca steps
-from mazsim import data_loader, variable_loader
+# side-effect imports: registers the load_data/build_networks/register_variables steps
+from mazsim import data_loader, sim, variable_loader
 from mazsim.submodels import initialize_submodels
 
 
@@ -203,10 +202,10 @@ def _check_candidates(candidates: list[str], table_names: list[str],
     """
     problems = []
     for variable in candidates:
-        sources = [name for name in table_names if variable in orca.get_table(name).columns]
+        sources = [name for name in table_names if variable in sim.get_table(name).columns]
         if not sources:
             problems.append(f"{variable}: not a column of {', '.join(table_names)}")
-        elif all(orca.get_table(name)[variable].isna().all() for name in sources):
+        elif all(sim.get_table(name)[variable].isna().all() for name in sources):
             problems.append(f"{variable}: all values missing in {', '.join(sources)}")
     if problems:
         raise ValueError(
@@ -275,7 +274,7 @@ def _select_submodel(fit: Callable[[list[str]], Any], global_expl_vars: list[str
     return m
 
 
-@orca.step("estimate_hlcm")
+@sim.step("estimate_hlcm")
 def estimate_hlcm(project_dir: Path) -> None:
     """Narrow each HLCM sub-model listed in estimate.yaml down with stepwise selection and register it."""
     initialize_submodels(project_dir)
@@ -290,7 +289,7 @@ def estimate_hlcm(project_dir: Path) -> None:
         mm.register(_select_submodel(fit, global_expl_vars, config, model_config, table_names))
 
 
-@orca.step("estimate_jlcm")
+@sim.step("estimate_jlcm")
 def estimate_jlcm(project_dir: Path) -> None:
     """Narrow each JLCM sub-model listed in estimate.yaml down with stepwise selection and register it."""
     initialize_submodels(project_dir)
@@ -305,7 +304,7 @@ def estimate_jlcm(project_dir: Path) -> None:
         mm.register(_select_submodel(fit, global_expl_vars, config, model_config, table_names))
 
 
-@orca.step("estimate_hulcm")
+@sim.step("estimate_hulcm")
 def estimate_hulcm(project_dir: Path) -> None:
     """Narrow each HULCM sub-model listed in estimate.yaml down with stepwise selection and register it."""
     initialize_submodels(project_dir)
@@ -320,7 +319,7 @@ def estimate_hulcm(project_dir: Path) -> None:
         mm.register(_select_submodel(fit, global_expl_vars, config, model_config, table_names))
 
 
-@orca.step("estimate_hupm")
+@sim.step("estimate_hupm")
 def estimate_hupm(project_dir: Path) -> None:
     """Narrow each HUPM sub-model listed in estimate.yaml down with stepwise selection and register it."""
     initialize_submodels(project_dir)
@@ -344,11 +343,11 @@ def add_run_args(parser):
     )
 
 def run(args):
-    """Run the orca steps listed under estimation_steps in estimate.yaml."""
+    """Run the model steps listed under estimation_steps in estimate.yaml."""
     project_dir = Path(args.configs_dir).parent
     estimation_steps = _load_estimate_yaml(project_dir)["estimation_steps"]
-    orca.add_injectable("project_dir", project_dir)
-    orca.run(estimation_steps)
+    sim.add_injectable("project_dir", project_dir)
+    sim.run(estimation_steps)
     sys.exit()
 
 if __name__ == "__main__":
