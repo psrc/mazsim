@@ -108,17 +108,22 @@ pandana:
                           'sum_middle_built_prev_10_years', 'prop_tenure_1',
                           'sum_mf_built_prev_10_years', sum_children, prop_cars_0]
   # Summarized from a separate points-of-interest table, one variable per entry.
+  # cache_scope (default iteration) sets how long a value is held: these points never move
+  # during a run, so 'forever' computes them once instead of after every location choice group.
+  # Use iteration for a POI table a step changes mid-run.
   poi_variables:
     - name_template: 'transit_stop_sum_{distance}_{decay}'
       pois_table: transit_stops
       agg_type: sum
       log: false
       dummy_prefix: is_
+      cache_scope: forever
     - name_template: 'urban_center_sum_{distance}_{decay}'
       pois_table: urban_centers
       agg_type: sum
       log: false
       dummy_prefix: is_
+      cache_scope: forever
 
 # Controls the ln_/st_/st_ln_ pass. Columns already starting with a skip_prefix or
 # ending with a skip_suffix are left alone.

@@ -267,6 +267,7 @@ def register_pandana_access_variable(
     agg_type: str = "sum",
     decay: str = "linear",
     log: bool = True,
+    cache_scope: str | None = "iteration",
 ):
     """Register a pandana network-distance accessibility column.
 
@@ -279,7 +280,7 @@ def register_pandana_access_variable(
     # the network is built once and never changes, so it is read untracked (see mazsim.sim)
     @sim.column(onto_table, column_name,
                 reads=[f"{pois_table}.{c}" for c in columns] + [f"{onto_table}.{node_column}"],
-                cache_scope="iteration")
+                cache_scope=cache_scope)
     def column_func(**t):
         net = sim.get_injectable("net")
         table = t[pois_table]
@@ -301,10 +302,10 @@ def register_pandana_access_variable(
     return column_func
 
 
-def register_accessibility_dummy(table: str, col_name: str, variable: str):
+def register_accessibility_dummy(table: str, col_name: str, variable: str, cache_scope: str | None = "iteration"):
     """Register a 0/1 dummy column marking where `variable` is greater than zero."""
 
-    @sim.column(table, col_name, reads=[f"{table}.{variable}"], cache_scope="iteration")
+    @sim.column(table, col_name, reads=[f"{table}.{variable}"], cache_scope=cache_scope)
     def func(**t):
         return (t[table][variable] > 0).astype("int32")
 
@@ -346,6 +347,9 @@ def register_pandana_variables(config: dict[str, Any]) -> None:
 
             for poi in pandana_config.get("poi_variables", []):
                 var_name = poi["name_template"].format(distance=distance, decay=decay)
+                # 'forever' for points that never move (e.g. transit stops): computed once a run
+                # instead of after every location choice group
+                poi_scope = poi.get("cache_scope", "iteration")
                 register_pandana_access_variable(
                     var_name,
                     onto_table,
@@ -356,10 +360,11 @@ def register_pandana_variables(config: dict[str, Any]) -> None:
                     agg_type=poi.get("agg_type", "sum"),
                     decay=decay,
                     log=poi.get("log", True),
+                    cache_scope=poi_scope,
                 )
                 dummy_prefix = poi.get("dummy_prefix")
                 if dummy_prefix:
-                    register_accessibility_dummy(onto_table, dummy_prefix + var_name, var_name)
+                    register_accessibility_dummy(onto_table, dummy_prefix + var_name, var_name, cache_scope=poi_scope)
 
 
 def register_ln_variable(table_name: str, column_to_ln: str):

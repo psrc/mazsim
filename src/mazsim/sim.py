@@ -85,6 +85,11 @@ class _Plan:
 
 
 class _Runner(Runner):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._upstream_derived: dict[str, tuple[str, ...]] = {}
+        self._upstream_derived_driver = None
+
     def _get_driver(self):
         _resolve_definitions()
         return super()._get_driver()
@@ -92,6 +97,43 @@ class _Runner(Runner):
     def _prime_frozen_columns(self) -> None:
         # computed on first read instead, as orca did; see the module docstring
         pass
+
+    def _derived_upstream_of(self, node: str) -> tuple[str, ...]:
+        """Computed columns, tables and injectables that `node` depends on, transitively."""
+        dr = self._get_driver()
+        if self._upstream_derived_driver is not dr:  # the graph was rebuilt
+            self._upstream_derived = {}
+            self._upstream_derived_driver = dr
+        if node not in self._upstream_derived:
+            self._upstream_derived[node] = tuple(
+                n.name for n in dr.what_is_upstream_of(node) if n.name != node and n.name in self._scopes
+            )
+        return self._upstream_derived[node]
+
+    def _ensure_nodes(self, nodes):
+        """As horca's, but also caches the computed values a recomputation produces on the way.
+
+        horca keeps only the values it was asked for, so a computed column that is only read by
+        other computed columns (e.g. persons.maz_id, read by persons.block_group_id) was rebuilt
+        every time one of its readers was, even when nothing it reads had changed. Asking for the
+        stale ones among those intermediates too keeps them, at no extra computation.
+        """
+        nodes = list(nodes)
+        wanted = set(nodes)
+        extra = []
+        for node in nodes:
+            item = self.cache.get_item(node)
+            if item is not None and self._is_valid(item):
+                continue
+            for upstream in self._derived_upstream_of(node):
+                if upstream in wanted:
+                    continue
+                cached = self.cache.get_item(upstream)
+                if cached is None or not self._is_valid(cached):
+                    wanted.add(upstream)
+                    extra.append(upstream)
+        results, recomputed = super()._ensure_nodes(nodes + extra)
+        return {n: results[n] for n in nodes}, recomputed
 
 
 class Table(TableWrapper):
