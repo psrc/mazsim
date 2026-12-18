@@ -18,6 +18,7 @@ dependencies = [
     "pyyaml>=6.0.3",
     "urbansim",
     "urbansim_templates",
+    "variable_generators @ git+https://github.com/jkolberg/variable_generators.git",
 ]
 
 [project.scripts]
